@@ -28,6 +28,14 @@ on:
         required: false
         type: string
         default: 'release-drafter.yml'
+      last-release-tag:
+        description: |
+          Override the tag name used as the last release anchor for changelog generation.
+          Useful when no published release exists on the branch's commit graph, to prevent
+          release-drafter from accumulating all PRs since the beginning of the repository.
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -90,6 +98,7 @@ jobs:
           config-name: ${{ inputs.config-name }}
           version: ${{ needs.detect-version.outputs.version }}
           commitish: ${{ github.ref }}
+          last-release-tag: ${{ inputs.last-release-tag }}
 
       - name: Verify release drafter status
         if: steps.release-drafter.outputs.id == ''
