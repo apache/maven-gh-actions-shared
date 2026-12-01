@@ -41,15 +41,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-# clare all permissions for GITHUB_TOKEN
+# clear all permissions for GITHUB_TOKEN
 permissions: {}
 
 jobs:
-  detect-version:
-    name: Detect version
+  release-status:
+    name: Release status
     runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release-pending: ${{ steps.atr.outputs.release-pending }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,16 +80,33 @@ jobs:
           echo "version=${V%-SNAPSHOT}" >> $GITHUB_OUTPUT
           cat $GITHUB_OUTPUT
 
+      # releases being voted on or waiting for announcement in ATR are not published on GitHub yet,
+      # so release-drafter would mix their changes into the next version release notes
+      - id: atr
+        if: steps.version.outputs.version != ''
+        env:
+          ATR_PROJECT_KEY: ${{ github.event.repository.name }}
+        run: |
+          RELEASES=$(curl --silent --show-error --fail --max-time 30 \
+              "https://releases.apache.org/api/project/releases/${ATR_PROJECT_KEY}?limit=10")
+
+          PENDING=$(jq -r '[.releases[] | select(.phase == "release_candidate" or .phase == "release_preview") | .version] | join(", ")' <<< "$RELEASES")
+          if [ -n "$PENDING" ]; then
+            echo "::notice::Release voted on or not announced yet in ATR: ${PENDING} - release notes will not be updated"
+            echo "release-pending=true" >> "$GITHUB_OUTPUT"
+          fi
+
   update_release_draft:
     name: Update Release Draft
-    needs: detect-version
+    needs: release-status
     permissions:
       # write permission is required to create a github release
       contents: write
     runs-on: ubuntu-slim
     # skip release drafter on next development commits
     if: >
-      needs.detect-version.outputs.version != '' &&
+      needs.release-status.outputs.version != '' &&
+      needs.release-status.outputs.release-pending != 'true' &&
       !startsWith(github.event.head_commit.message , '[maven-release-plugin] prepare for next development iteration')
 
     steps:
@@ -96,7 +114,7 @@ jobs:
         id: release-drafter
         with:
           config-name: ${{ inputs.config-name }}
-          version: ${{ needs.detect-version.outputs.version }}
+          version: ${{ needs.release-status.outputs.version }}
           commitish: ${{ github.ref }}
           last-release-tag: ${{ inputs.last-release-tag }}
 
@@ -106,20 +124,20 @@ jobs:
 
   milestones-managment:
     name: Milestones Management
-    needs: detect-version
+    needs: release-status
     permissions:
       # write permission is required to manage milestones
       issues: write
     runs-on: ubuntu-slim
     # execute only on next development commits
     if: >
-      needs.detect-version.outputs.version != '' &&
+      needs.release-status.outputs.version != '' &&
       startsWith(github.event.head_commit.message , '[maven-release-plugin] prepare for next development iteration')
 
     steps:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          CURRENT_VERSION: ${{ needs.detect-version.outputs.version }}
+          CURRENT_VERSION: ${{ needs.release-status.outputs.version }}
         with:
           script: |
             const branch = context.ref.replace('refs/heads/', '');
