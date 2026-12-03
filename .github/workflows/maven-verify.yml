@@ -498,7 +498,10 @@ jobs:
         run: df -h
         shell: bash
 
+      # Only Windows keeps files locked. On the other systems this step would only download the clean plugin,
+      # which a build without the clean goal never puts into the cache.
       - name: Clean Ensuring no file handle remains open on windows
+        if: runner.os == 'Windows'
         run: mvn clean --errors --batch-mode --show-version -Dmaven.clean.retryOnError ${{ inputs.maven-args }} 
 
   verify:
@@ -716,6 +719,8 @@ jobs:
         run: df -h
         shell: bash
 
+      # Only Windows keeps files locked. On the other systems this step would only download the clean plugin,
+      # which a build without the clean goal never puts into the cache.
       - name: Clean Ensuring no file handle remains open on windows
-        if: steps.should-run.conclusion == 'success'
+        if: runner.os == 'Windows' && steps.should-run.conclusion == 'success'
         run: mvn clean --errors --batch-mode --show-version "-Dmaven.clean.retryOnError"
