@@ -214,7 +214,11 @@ jobs:
                   ...DECLARATIONS.map(d => `- [ ] ${d}`),
                   '```',
                   '',
-                  'This comment will be hidden automatically once the description is fixed.',
+                  'The line must be exactly as shown above, including the link. It is part of the pull request template,',
+                  'so please use it from there rather than writing it by hand.',
+                  '',
+                  'After the description is updated, a maintainer has to approve the workflow run;',
+                  'then the check runs again and this comment is hidden.',
                 ].join('\n'),
               });
               core.info('Comment added.');
