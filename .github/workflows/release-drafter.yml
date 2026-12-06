@@ -81,20 +81,36 @@ jobs:
           cat $GITHUB_OUTPUT
 
       # releases being voted on or waiting for announcement in ATR are not published on GitHub yet,
-      # so release-drafter would mix their changes into the next version release notes
+      # so release-drafter would mix their changes into the next version release notes.
+      # A project ATR does not know (404) has nothing pending. If ATR cannot be asked, skip this
+      # run's drafter update: the next run rebuilds the whole draft, so nothing is lost.
       - id: atr
-        if: steps.version.outputs.version != ''
+        if: steps.version.outputs.version != '' && github.repository_owner == 'apache'
         env:
           ATR_PROJECT_KEY: ${{ github.event.repository.name }}
         run: |
-          RELEASES=$(curl --silent --show-error --fail --max-time 30 \
-              "https://releases.apache.org/api/project/releases/${ATR_PROJECT_KEY}?limit=10")
+          RELEASES="$RUNNER_TEMP/atr-releases.json"
+          HTTP_CODE=$(curl --silent --show-error --max-time 30 --output "$RELEASES" --write-out '%{http_code}' \
+              "https://releases.apache.org/api/project/releases/${ATR_PROJECT_KEY}?limit=10") || HTTP_CODE=000
 
-          PENDING=$(jq -r '[.releases[] | select(.phase == "release_candidate" or .phase == "release_preview") | .version] | join(", ")' <<< "$RELEASES")
-          if [ -n "$PENDING" ]; then
-            echo "::notice::Release voted on or not announced yet in ATR: ${PENDING} - release notes will not be updated"
-            echo "release-pending=true" >> "$GITHUB_OUTPUT"
-          fi
+          case "$HTTP_CODE" in
+            200)
+              if ! PENDING=$(jq -r '[.releases // [] | .[] | select(.phase == "release_candidate" or .phase == "release_preview") | .version] | join(", ")' "$RELEASES"); then
+                echo "::warning::Unreadable ATR response for ${ATR_PROJECT_KEY} - release notes will not be updated in this run"
+                echo "release-pending=true" >> "$GITHUB_OUTPUT"
+              elif [ -n "$PENDING" ]; then
+                echo "::notice::Release voted on or not announced yet in ATR: ${PENDING} - release notes will not be updated"
+                echo "release-pending=true" >> "$GITHUB_OUTPUT"
+              fi
+              ;;
+            404)
+              echo "::notice::${ATR_PROJECT_KEY} is not an ATR project - no release pending"
+              ;;
+            *)
+              echo "::warning::ATR not reachable for ${ATR_PROJECT_KEY} (HTTP ${HTTP_CODE}) - release notes will not be updated in this run"
+              echo "release-pending=true" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
   update_release_draft:
     name: Update Release Draft
