@@ -114,7 +114,7 @@ on:
 
       jdk-ea-preview:
         description: >-
-          Add a second early-access cell that runs every JVM with --enable-preview,
+          Run every JVM of the early-access cell with --enable-preview,
           to test against preview features such as value classes (default: false)
         required: false
         default: false
@@ -388,8 +388,8 @@ jobs:
               --arg jdk "$JDK_EA" --arg dist "$JDK_EA_DISTRIBUTION" --arg preview "$JDK_EA_PREVIEW" \
               --argjson oses "$OS_MATRIX" --argjson dists "$DISTRIBUTION_MATRIX" '
               ([$oses[] | select(startswith("ubuntu"))] | first // "ubuntu-latest") as $os
-              | {"os": $os, "jdk": $jdk, "distribution": $dist, "toolchain-distribution": $dists[0], "experimental": true} as $cell
-              | . + [$cell] + (if $preview == "true" then [$cell + {"preview": true}] else [] end)')
+              | . + [{"os": $os, "jdk": $jdk, "distribution": $dist, "toolchain-distribution": $dists[0],
+                      "experimental": true, "preview": ($preview == "true")}]')
           fi
           {
             echo 'matrix<<EOF'
