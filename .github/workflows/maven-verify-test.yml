@@ -78,3 +78,13 @@ jobs:
     with:
       maven4-build: true
       ff-site-run: false
+
+  # test early-access JDK cells
+  verify-7:
+    name: Verify 7 - early-access JDK
+    uses: ./.github/workflows/maven-verify.yml
+    needs: verify-6
+    with:
+      jdk-ea: '28-ea'
+      jdk-ea-preview: true
+      ff-site-run: false
