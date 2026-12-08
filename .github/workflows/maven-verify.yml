@@ -748,9 +748,16 @@ jobs:
           ARGS: ${{ inputs.maven-args }}
           GOAL: ${{ inputs.verify-goal }}
           GPG_BIN: ${{ steps.install-gpg.outputs.bin }}
-          # read by every java launcher, so Maven and forked test JVMs alike run with preview features
-          JDK_JAVA_OPTIONS: ${{ matrix.preview && '--enable-preview' || '' }}
+          EXPERIMENTAL: ${{ matrix.experimental == true }}
+          PREVIEW: ${{ matrix.preview == true }}
         run: |
+          if [ "$EXPERIMENTAL" = true ]; then
+            # formatting does not depend on the JDK, and palantir-java-format breaks on new javac internals
+            ARGS="$ARGS -Dspotless.check.skip=true"
+          fi
+          # read by every java launcher, so Maven and forked test JVMs alike run with preview features;
+          # exported only here, since any value, even an empty one, makes the launcher print a notice
+          if [ "$PREVIEW" = true ]; then export JDK_JAVA_OPTIONS=--enable-preview; fi
           # Use Gpg4win rather than the MSYS gpg of Git for Windows, which does not understand Windows paths
           if [ -n "$GPG_BIN" ]; then PATH="$(cygpath --unix "$GPG_BIN"):$PATH"; fi
           # Maven 3 has no optional profiles: it reads "?run-its" as a profile of that name and leaves run-its off
