@@ -162,44 +162,80 @@ jobs:
             console.log('branch: ' + branch);
             console.log('version: ' + version);
             
-            const milestones = await github.rest.issues.listMilestones({
+            const branchMarker = 'branch: ' + branch;
+
+            // all milestones - also closed ones, a milestone title must be unique in the repository
+            const milestones = await github.paginate(github.rest.issues.listMilestones, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              state: 'open'
+              state: 'all',
+              per_page: 100
             });
-            
-            console.log('All open milestones: ');
-            console.log(milestones.data);
-            
-            var milestone;
-            if (milestones.data.length > 1) {
-              milestone = milestones.data.find(({description}) => description?.includes('branch: ' + branch));
-            } else if (milestones.data.length == 1) {
-              milestone = milestones.data[0];
-            }
-            
-            console.log('Current milestone: ');
-            console.log(milestone);
-            
+
             core.summary.addHeading('Milestone management');
-            
-            // in first step just create new milestone - closing the old one will be in the next step
-            // if something fails here - we don't want to close the existing milestone
-            const resultNew = await github.rest.issues.createMilestone({
+
+            // the milestone for the next version may have been created before the release
+            let next = milestones.find(({title}) => title === version);
+            if (next) {
+              console.log('Milestone for the next version already exists: ');
+              console.log(next);
+
+              // fail before the existing milestone is closed
+              if (next.state !== 'open') {
+                throw new Error('Milestone ' + next.title + ' for the next version is already closed');
+              }
+
+              core.summary.addRaw('Next milestone already exists: ');
+              core.summary.addLink(next.title, next.html_url);
+              core.summary.addBreak();
+
+              // PR Automation finds the milestone of a branch by its description
+              if (!next.description?.includes(branchMarker)) {
+                const resultUpdate = await github.rest.issues.updateMilestone({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  milestone_number: next.number,
+                  description: next.description ? next.description + '\n' + branchMarker : branchMarker
+                });
+                next = resultUpdate.data;
+
+                console.log('Added branch to the next milestone description: ');
+                console.log(next);
+
+                core.summary.addRaw('Added "' + branchMarker + '" to the description of: ');
+                core.summary.addLink(next.title, next.html_url);
+                core.summary.addBreak();
+              }
+            } else {
+              // in first step just create new milestone - closing the old one will be in the next step
+              // if something fails here - we don't want to close the existing milestone
+              const resultNew = await github.rest.issues.createMilestone({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 title: version,
-                description: 'branch: ' + branch
-            });
-            
-            console.log('Created new milestone: ');
-            console.log(resultNew.data);
-            
-            core.summary.addRaw('New milestone: ');
-            core.summary.addLink(resultNew.data.title, resultNew.data.html_url);
-            core.summary.addBreak();
-            
-            // now close the existing milestone
+                description: branchMarker
+              });
+              next = resultNew.data;
+
+              console.log('Created new milestone: ');
+              console.log(next);
+
+              core.summary.addRaw('New milestone: ');
+              core.summary.addLink(next.title, next.html_url);
+              core.summary.addBreak();
+            }
+
+            // the released milestone - open, other than the next one
+            const open = milestones.filter(({state, number}) => state === 'open' && number !== next.number);
+            let milestone = open.find(({description}) => description?.includes(branchMarker));
+            if (!milestone && open.length == 1) {
+              milestone = open[0];
+            }
+
+            console.log('Current milestone: ');
+            console.log(milestone);
+
+            // now close the existing milestone - it may have been closed already by hand
             if (milestone) {
               const resultOld = await github.rest.issues.updateMilestone({
                 owner: context.repo.owner,
@@ -207,17 +243,17 @@ jobs:
                 milestone_number: milestone.number,
                 state: 'closed'
               });
-            
+
               console.log('Closed old milestone: ');
               console.log(resultOld.data);
-            
+
               core.summary.addRaw('Closed milestone: ');
               core.summary.addLink(milestone.title, milestone.html_url);
               core.summary.addBreak();
             } else {
-              console.log('No existing milestone to close');
-              core.summary.addRaw('No existing milestone to close - please verify');
+              console.log('No open milestone to close');
+              core.summary.addRaw('No open milestone to close - already closed or please verify');
               core.summary.addBreak();
             }
-            
+
             core.summary.write();
