@@ -96,6 +96,30 @@ on:
         default: true
         type: boolean
 
+      jdk-ea:
+        description: >-
+          Early-access JDK version for one extra Linux cell, such as 28-ea (default: none).
+          A failure in that cell is reported but does not fail the workflow.
+        required: false
+        default: ''
+        type: string
+
+      jdk-ea-distribution:
+        description: >-
+          The setup-java distribution of the early-access JDK; oracle-openjdk, temurin, zulu,
+          sapmachine and liberica publish early-access builds (default: oracle-openjdk)
+        required: false
+        default: 'oracle-openjdk'
+        type: string
+
+      jdk-ea-preview:
+        description: >-
+          Run every JVM of the early-access cell with --enable-preview,
+          to test against preview features such as value classes (default: false)
+        required: false
+        default: false
+        type: boolean
+
       matrix-enabled:
         description: Determinate if use matrix build
         required: false
@@ -266,6 +290,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       maven-matrix: ${{ steps.maven.outputs.matrix }}
       exclude-matrix: ${{ steps.exclude.outputs.matrix }}
+      include-matrix: ${{ steps.include.outputs.matrix }}
       save-caches: ${{ steps.cache-policy.outputs.save }}
 
     steps:
@@ -341,6 +366,34 @@ jobs:
           {
             echo 'matrix<<EOF'
             echo "$exclude"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+          cat "$GITHUB_OUTPUT"
+
+      - id: include
+        name: setup include matrix
+        env:
+          MATRIX_INCLUDE: ${{ inputs.matrix-include }}
+          OS_MATRIX: ${{ inputs.os-matrix }}
+          DISTRIBUTION_MATRIX: ${{ inputs.jdk-distribution-matrix }}
+          JDK_EA: ${{ inputs.jdk-ea }}
+          JDK_EA_DISTRIBUTION: ${{ inputs.jdk-ea-distribution }}
+          JDK_EA_PREVIEW: ${{ inputs.jdk-ea-preview }}
+        run: |
+          include="$MATRIX_INCLUDE"
+          if [ -n "$JDK_EA" ]; then
+            # early access runs on Linux only, with the toolchain JDKs from the regular distribution
+            include=$(echo "$include" | jq -c \
+              --arg jdk "$JDK_EA" --arg dist "$JDK_EA_DISTRIBUTION" --arg preview "$JDK_EA_PREVIEW" \
+              --argjson oses "$OS_MATRIX" --argjson dists "$DISTRIBUTION_MATRIX" '
+              ([$oses[] | select(startswith("ubuntu"))] | first // "ubuntu-latest") as $os
+              | . + [{"os": $os, "jdk": $jdk, "distribution": $dist, "toolchain-distribution": $dists[0],
+                      "experimental": true, "preview": ($preview == "true")}]')
+          fi
+          {
+            echo 'matrix<<EOF'
+            echo "$include"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 
@@ -510,9 +563,11 @@ jobs:
       inputs.matrix-enabled && ( !inputs.ff-run || needs.fail-fast-build.result == 'success' ) &&
       !startsWith(github.event.head_commit.message , '[maven-release-plugin] prepare release')
     needs: [setup-maven-version, fail-fast-build]
-    name: ${{ matrix.os }} jdk-${{ matrix.jdk }}-${{ matrix.distribution }} ${{ matrix.maven || needs.setup-maven-version.outputs.version }}
+    name: ${{ matrix.os }} jdk-${{ matrix.jdk }}-${{ matrix.distribution }}${{ matrix.preview && '-preview' || '' }} ${{ matrix.maven || needs.setup-maven-version.outputs.version }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     runs-on: ${{ matrix.os }}
+    # an early-access failure is visible in the job list, but neither fails the workflow nor cancels other cells
+    continue-on-error: ${{ matrix.experimental == true }}
 
     strategy:
       fail-fast: ${{ inputs.verify-fail-fast }}
@@ -521,7 +576,7 @@ jobs:
         jdk: ${{ fromJSON( inputs.jdk-matrix ) }}
         distribution: ${{ fromJSON( inputs.jdk-distribution-matrix ) }}
         maven: ${{ fromJSON( needs.setup-maven-version.outputs.maven-matrix ) }}
-        include: ${{ fromJSON( inputs.matrix-include ) }}
+        include: ${{ fromJSON( needs.setup-maven-version.outputs.include-matrix ) }}
         exclude: ${{ fromJSON( needs.setup-maven-version.outputs.exclude-matrix ) }}
       max-parallel: ${{ inputs.max-parallel }}
 
@@ -600,7 +655,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: ${{ inputs.jdk-toolchain }}
-          distribution: ${{ matrix.distribution }}
+          distribution: ${{ matrix.toolchain-distribution || matrix.distribution }}
           cache-jdk: ${{ inputs.cache-jdk }}
           cache-read-only: ${{ needs.setup-maven-version.outputs.save-caches != 'true' }}
           show-download-progress: ${{ inputs.show-download-progress }}
@@ -693,7 +748,16 @@ jobs:
           ARGS: ${{ inputs.maven-args }}
           GOAL: ${{ inputs.verify-goal }}
           GPG_BIN: ${{ steps.install-gpg.outputs.bin }}
+          EXPERIMENTAL: ${{ matrix.experimental == true }}
+          PREVIEW: ${{ matrix.preview == true }}
         run: |
+          if [ "$EXPERIMENTAL" = true ]; then
+            # formatting does not depend on the JDK, and palantir-java-format breaks on new javac internals
+            ARGS="$ARGS -Dspotless.check.skip=true"
+          fi
+          # read by every java launcher, so Maven and forked test JVMs alike run with preview features;
+          # exported only here, since any value, even an empty one, makes the launcher print a notice
+          if [ "$PREVIEW" = true ]; then export JDK_JAVA_OPTIONS=--enable-preview; fi
           # Use Gpg4win rather than the MSYS gpg of Git for Windows, which does not understand Windows paths
           if [ -n "$GPG_BIN" ]; then PATH="$(cygpath --unix "$GPG_BIN"):$PATH"; fi
           # Maven 3 has no optional profiles: it reads "?run-its" as a profile of that name and leaves run-its off
@@ -711,7 +775,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.should-run.conclusion == 'success' && failure() && inputs.failure-upload-path != ''
         with:
-          name: ${{ github.run_number }}-failure-${{ matrix.os }}-${{ matrix.jdk }}-${{ matrix.distribution }}-${{ matrix.maven || needs.setup-maven-version.outputs.version }}
+          name: ${{ github.run_number }}-failure-${{ matrix.os }}-${{ matrix.jdk }}-${{ matrix.distribution }}${{ matrix.preview && '-preview' || '' }}-${{ matrix.maven || needs.setup-maven-version.outputs.version }}
           path: ${{ inputs.failure-upload-path }}
 
       - name: Show free disk space
