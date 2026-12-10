@@ -109,41 +109,48 @@ jobs:
           BASE: ${{ needs.pr.outputs.base }}
         with:
           script: |
-            const milestones = await github.rest.issues.listMilestones({
+            const milestones = await github.paginate(github.rest.issues.listMilestones, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              state: 'open'
+              state: 'open',
+              per_page: 100
             });
 
             console.log(milestones);
             const branch = process.env.BASE
+            const branchMarker = 'branch: ' + branch;
 
-            if (milestones.data.length == 0) {
+            // leave a comment for the person who merged the PR and fail the job
+            const fail = async (message) => {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: Number(process.env.PR_NUMBER),
-                body: '@' + process.env.MERGED_BY +
-                ' The PR can\'t be associated to a milestone, because there is no open milestone. Please create a new milestone before merge.'
+                body: '@' + process.env.MERGED_BY + ' ' + message
               });
-              throw new Error('The PR can\'t be associated to a milestone, because there is no open milestone. Please create a new milestone before merge.')
+              throw new Error(message);
+            };
+
+            if (milestones.length == 0) {
+              await fail('The PR can\'t be associated to a milestone, because there is no open milestone. Please create a new milestone before merge.');
             }
 
             var milestone;
-            if (milestones.data.length > 1) {
-              milestone = milestones.data.find(({description}) => description?.includes('branch: ' + branch));
-              if (!milestone) {
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: Number(process.env.PR_NUMBER),
-                  body: '@' + process.env.MERGED_BY +
-                  ' The PR can\'t be associated to a milestone, because there are multiple open milestones. Please add the text "branch: ' + branch + '" to the description to the milestone where this PR belongs to.'
-                });
-                throw new Error('The PR can\'t be associated to a milestone, because there are multiple open milestones. Please add the text "branch: ' + branch + '" to the description to the milestone where this PR belongs to.');
+            if (milestones.length > 1) {
+              // exact line match - 'branch: master' must not match 'branch: master-foo'
+              const branchMilestones = milestones.filter(({description}) =>
+                  (description ?? '').split(/\r?\n/).some((line) => line.trim() === branchMarker));
+
+              if (branchMilestones.length == 0) {
+                await fail('The PR can\'t be associated to a milestone, because there are multiple open milestones. Please add the text "' + branchMarker + '" to the description to the milestone where this PR belongs to.');
               }
+              if (branchMilestones.length > 1) {
+                await fail('The PR can\'t be associated to a milestone, because there are multiple open milestones with "' + branchMarker + '" in the description: '
+                    + branchMilestones.map(({title}) => title).join(', ') + '. Please keep it only in the milestone where this PR belongs to.');
+              }
+              milestone = branchMilestones[0];
             } else {
-              milestone = milestones.data[0];
+              milestone = milestones[0];
             }
 
             console.log('Set milestone to: ' + milestone.title);
