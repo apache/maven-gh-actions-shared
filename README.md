@@ -163,6 +163,46 @@ More options with default values can be found in workflow source in `inputs` sec
 https://github.com/apache/maven-gh-actions-shared/blob/v5/.github/workflows/maven-verify.yml
 
 
+# Actionlint
+
+Lint a repository's own GitHub Actions workflows with
+[actionlint](https://github.com/rhysd/actionlint) — workflow syntax, expression
+contexts, and embedded shell (via shellcheck). It runs through
+`github/super-linter` restricted to the GitHub Actions validator, because the ASF
+allowed-actions policy permits GitHub-owned actions but not the stand-alone
+actionlint action/image.
+
+Create `.github/workflows/actionlint.yml` in the consuming repository:
+
+```yaml
+name: Actionlint
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/**'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - '.github/workflows/**'
+
+jobs:
+  actionlint:
+    uses: apache/maven-gh-actions-shared/.github/workflows/actionlint.yml@v5
+```
+
+Adjust `branches` to the consuming repository's default branch (e.g. `main`).
+
+Run-cancellation (`concurrency`) is handled inside the shared workflow, so the
+caller does not need its own `concurrency` block.
+
+Optional input `validate-all-codebase` (default `true`) lints every workflow file;
+set it to `false` to lint only files changed in the event's commit range.
+
+
 # Release drafter configuration
 
 ## Only default branch
