@@ -158,11 +158,22 @@ jobs:
           script: |
             const branch = context.ref.replace('refs/heads/', '');
             const version = process.env.CURRENT_VERSION;
-            
+
             console.log('branch: ' + branch);
             console.log('version: ' + version);
-            
+
             const branchMarker = 'branch: ' + branch;
+
+            // 'branch: ...' lines of the description - a whole line, so 'branch: master' does not match 'branch: master-foo'
+            const branchMarkers = ({description}) =>
+                (description ?? '').split(/\r?\n/).map((line) => line.trim()).filter((line) => line.startsWith('branch:'));
+            const hasBranchMarker = (milestone) => branchMarkers(milestone).includes(branchMarker);
+
+            const summaryMilestone = (text, milestone) => {
+              core.summary.addRaw(text);
+              core.summary.addLink(milestone.title, milestone.html_url);
+              core.summary.addBreak();
+            };
 
             // all milestones - also closed ones, a milestone title must be unique in the repository
             const milestones = await github.paginate(github.rest.issues.listMilestones, {
@@ -180,17 +191,43 @@ jobs:
               console.log('Milestone for the next version already exists: ');
               console.log(next);
 
-              // fail before the existing milestone is closed
+              // fail before anything is changed
               if (next.state !== 'open') {
                 throw new Error('Milestone ' + next.title + ' for the next version is already closed');
               }
+              if (branchMarkers(next).some((marker) => marker !== branchMarker)) {
+                throw new Error('Milestone ' + next.title + ' for the next version belongs to another branch, its description has: '
+                    + branchMarkers(next).join(', '));
+              }
+            }
 
-              core.summary.addRaw('Next milestone already exists: ');
-              core.summary.addLink(next.title, next.html_url);
+            // open milestones of this branch - with more than one PR Automation reports it, nothing is done here
+            const open = milestones.filter(({state}) => state === 'open');
+            const branchOpen = open.filter(hasBranchMarker);
+            if (branchOpen.length > 1) {
+              console.log('More than one open milestone with "' + branchMarker + '", nothing is done');
+              core.summary.addRaw('More than one open milestone with "' + branchMarker + '", nothing is done - please verify:');
               core.summary.addBreak();
+              branchOpen.forEach((milestone) => summaryMilestone('- ', milestone));
+              core.summary.write();
+              return;
+            }
 
-              // PR Automation finds the milestone of a branch by its description
-              if (!next.description?.includes(branchMarker)) {
+            // the released milestone - the open one of this branch other than the next one,
+            // or the only other open milestone when it has no branch at all
+            const others = open.filter(({title}) => title !== version);
+            let milestone = others.find(hasBranchMarker);
+            if (!milestone && others.length == 1 && branchMarkers(others[0]).length == 0) {
+              milestone = others[0];
+            }
+            // milestones of other branches are not candidates
+            const candidates = others.filter((m) => branchMarkers(m).length == 0 || hasBranchMarker(m));
+
+            if (next) {
+              if (hasBranchMarker(next)) {
+                summaryMilestone('Next milestone already exists, not changed: ', next);
+              } else {
+                // PR Automation finds the milestone of a branch by its description
                 const resultUpdate = await github.rest.issues.updateMilestone({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
@@ -202,9 +239,7 @@ jobs:
                 console.log('Added branch to the next milestone description: ');
                 console.log(next);
 
-                core.summary.addRaw('Added "' + branchMarker + '" to the description of: ');
-                core.summary.addLink(next.title, next.html_url);
-                core.summary.addBreak();
+                summaryMilestone('Next milestone already exists, added "' + branchMarker + '" to its description: ', next);
               }
             } else {
               // in first step just create new milestone - closing the old one will be in the next step
@@ -220,16 +255,7 @@ jobs:
               console.log('Created new milestone: ');
               console.log(next);
 
-              core.summary.addRaw('New milestone: ');
-              core.summary.addLink(next.title, next.html_url);
-              core.summary.addBreak();
-            }
-
-            // the released milestone - open, other than the next one
-            const open = milestones.filter(({state, number}) => state === 'open' && number !== next.number);
-            let milestone = open.find(({description}) => description?.includes(branchMarker));
-            if (!milestone && open.length == 1) {
-              milestone = open[0];
+              summaryMilestone('New milestone: ', next);
             }
 
             console.log('Current milestone: ');
@@ -247,13 +273,16 @@ jobs:
               console.log('Closed old milestone: ');
               console.log(resultOld.data);
 
-              core.summary.addRaw('Closed milestone: ');
-              core.summary.addLink(milestone.title, milestone.html_url);
+              summaryMilestone('Closed milestone: ', milestone);
+            } else if (candidates.length == 0) {
+              console.log('No open milestone of the branch to close');
+              core.summary.addRaw('No open milestone of the branch to close');
               core.summary.addBreak();
             } else {
-              console.log('No open milestone to close');
-              core.summary.addRaw('No open milestone to close - already closed or please verify');
+              console.log('No milestone closed, not known which of the open milestones was released');
+              core.summary.addRaw('No milestone closed, not known which of the open milestones without a branch was released - please verify:');
               core.summary.addBreak();
+              candidates.forEach((m) => summaryMilestone('- ', m));
             }
 
             core.summary.write();
