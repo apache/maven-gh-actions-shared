@@ -19,6 +19,9 @@ name: Verify - Test
 
 on: [ push, pull_request ]
 
+# maven-verify.yml needs no token permissions
+permissions: {}
+
 jobs:
 
   # default config
