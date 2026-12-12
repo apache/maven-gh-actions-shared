@@ -320,6 +320,15 @@ When a previous release is not correctly discovered, we can try to filter by ver
 filter-by-range: '>=3.0.0 <4.0.0'
 ```
 
+## Milestones
+
+When the commit `[maven-release-plugin] prepare for next development iteration` is pushed,
+the **Milestones Management** job closes the milestone of the released version
+and creates a milestone for the next version with `branch: <branch name>` in the description.
+
+Each branch should have only one open milestone. When it is not clear which milestone was released,
+nothing is changed and a warning is shown on the workflow run page - check the summary of the run.
+
 
 # Pull Request Automation
 
@@ -383,14 +392,18 @@ A PR merged with `[ci skip]` in the commit message is not processed either.
 
 ## milestone configuration
 
-We need exactly **one** open milestone in order to detect which is current.
+When there is only **one** open milestone, it is the current one.
 
-If we need more than one open milestone, we have to add a branch to the milestone description
+When there is more than one open milestone, the current one for a branch is the milestone
+with a whole line in its description:
 ```
 branch: <branch name>
 ```
 
-This identifies the default for that branch.
+Each branch should have only one such open milestone. When there are more, or none of the open milestones has it,
+a comment is added and the workflow fails.
+
+Milestones created by [Release Drafter](#milestones) at release already have this line.
 
 # PR Check
 
