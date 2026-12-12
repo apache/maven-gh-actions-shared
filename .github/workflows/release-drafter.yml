@@ -195,13 +195,18 @@ jobs:
               if (next.state !== 'open') {
                 throw new Error('Milestone ' + next.title + ' for the next version is already closed');
               }
-              if (branchMarkers(next).some((marker) => marker !== branchMarker)) {
+              // a milestone may be shared by several branches - an error only when it has markers of other branches alone
+              if (!hasBranchMarker(next) && branchMarkers(next).length > 0) {
                 throw new Error('Milestone ' + next.title + ' for the next version belongs to another branch, its description has: '
                     + branchMarkers(next).join(', '));
               }
             }
 
-            // open milestones of this branch - with more than one PR Automation reports it, nothing is done here
+            // the next milestone already marked for this branch - a released milestone without a marker is not guessed then
+            const nextHadMarker = next !== undefined && hasBranchMarker(next);
+
+            // open milestones of this branch, the next one included - with more than one PR Automation reports it, nothing is done here;
+            // without comparing versions the released milestone can't be told apart from a future one of the same branch
             const open = milestones.filter(({state}) => state === 'open');
             const branchOpen = open.filter(hasBranchMarker);
             if (branchOpen.length > 1) {
@@ -214,10 +219,10 @@ jobs:
             }
 
             // the released milestone - the open one of this branch other than the next one,
-            // or the only other open milestone when it has no branch at all
+            // or the only other open milestone when it has no branch at all and the next one was not already marked for this branch
             const others = open.filter(({title}) => title !== version);
             let milestone = others.find(hasBranchMarker);
-            if (!milestone && others.length == 1 && branchMarkers(others[0]).length == 0) {
+            if (!milestone && !nextHadMarker && others.length == 1 && branchMarkers(others[0]).length == 0) {
               milestone = others[0];
             }
             // milestones of other branches are not candidates
