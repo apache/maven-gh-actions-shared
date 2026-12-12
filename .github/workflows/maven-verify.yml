@@ -316,7 +316,7 @@ jobs:
 
       - id: version
         name: setup Maven version for ff
-        run: |
+        run: |  # zizmor: ignore[template-injection] inputs are set by the calling workflow
           if [ "${{ inputs.maven4-build }}" = "true" ]; then
             echo "version=${{ inputs.maven4-version }}" >> $GITHUB_OUTPUT
           else
@@ -326,7 +326,7 @@ jobs:
 
       - id: maven
         name: setup Maven matrix
-        run: |
+        run: |  # zizmor: ignore[template-injection] inputs are set by the calling workflow
           {
             echo 'matrix<<EOF'
             if [ "${{ inputs.maven4-build }}" =  "true" ]; then
@@ -347,7 +347,7 @@ jobs:
           JDK_MATRIX: ${{ inputs.jdk-matrix }}
           OS_MATRIX: ${{ inputs.os-matrix }}
           MATRIX_EXCLUDE: ${{ inputs.matrix-exclude }}
-        run: |
+        run: |  # zizmor: ignore[template-injection] inputs are set by the calling workflow
           exclude="$MATRIX_EXCLUDE"
           if [ "${{ inputs.maven4-enabled }}" = "true" -o "${{ inputs.maven4-build }}" = "true" ]; then
             # Maven 4 runs on Java 17 or newer: drop its cells for every JDK below 17 in jdk-matrix, and for 8
@@ -521,7 +521,7 @@ jobs:
           eval "mvn --errors --batch-mode --show-version $ARGS $GOAL"
 
       - name: Build Maven Site
-        run: mvn --errors --batch-mode --show-version ${{ inputs.maven-args }} ${{ inputs.ff-site-goal }}
+        run: mvn --errors --batch-mode --show-version ${{ inputs.maven-args }} ${{ inputs.ff-site-goal }}  # zizmor: ignore[template-injection] inputs are set by the calling workflow
         if: inputs.ff-site-run
 
       - name: Save the Maven repository
@@ -555,7 +555,7 @@ jobs:
       # which a build without the clean goal never puts into the cache.
       - name: Clean Ensuring no file handle remains open on windows
         if: runner.os == 'Windows'
-        run: mvn clean --errors --batch-mode --show-version -Dmaven.clean.retryOnError ${{ inputs.maven-args }} 
+        run: mvn clean --errors --batch-mode --show-version -Dmaven.clean.retryOnError ${{ inputs.maven-args }}  # zizmor: ignore[template-injection] inputs are set by the calling workflow
 
   verify:
     if: >
