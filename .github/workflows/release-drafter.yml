@@ -210,7 +210,8 @@ jobs:
             const open = milestones.filter(({state}) => state === 'open');
             const branchOpen = open.filter(hasBranchMarker);
             if (branchOpen.length > 1) {
-              console.log('More than one open milestone with "' + branchMarker + '", nothing is done');
+              core.warning('More than one open milestone with "' + branchMarker + '", nothing is done: '
+                  + branchOpen.map(({title}) => title).join(', '));
               core.summary.addRaw('More than one open milestone with "' + branchMarker + '", nothing is done - please verify:');
               core.summary.addBreak();
               branchOpen.forEach((milestone) => summaryMilestone('- ', milestone));
@@ -284,7 +285,8 @@ jobs:
               core.summary.addRaw('No open milestone of the branch to close');
               core.summary.addBreak();
             } else {
-              console.log('No milestone closed, not known which of the open milestones was released');
+              core.warning('No milestone closed, not known which of the open milestones without a branch was released: '
+                  + candidates.map(({title}) => title).join(', '));
               core.summary.addRaw('No milestone closed, not known which of the open milestones without a branch was released - please verify:');
               core.summary.addBreak();
               candidates.forEach((m) => summaryMilestone('- ', m));
