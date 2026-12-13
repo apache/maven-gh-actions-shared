@@ -106,10 +106,11 @@ on:
 
       jdk-ea-distribution:
         description: >-
-          The setup-java distribution of the early-access JDK; oracle-openjdk, temurin, zulu,
-          sapmachine and liberica publish early-access builds (default: oracle-openjdk)
+          The setup-java distribution of the early-access JDK; temurin, oracle-openjdk, zulu,
+          sapmachine and liberica publish early-access builds (default: temurin). oracle-openjdk
+          installs under a path with a space, which breaks scripts and tests that use JAVA_HOME unquoted.
         required: false
-        default: 'oracle-openjdk'
+        default: 'temurin'
         type: string
 
       jdk-ea-preview:
