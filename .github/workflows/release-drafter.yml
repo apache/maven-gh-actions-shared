@@ -132,7 +132,7 @@ jobs:
           config-name: ${{ inputs.config-name }}
           version: ${{ needs.release-status.outputs.version }}
           commitish: ${{ github.ref }}
-          last-release-tag: ${{ inputs.last-release-tag }}
+          from: ${{ inputs.last-release-tag }}
 
       - name: Verify release drafter status
         if: steps.release-drafter.outputs.id == ''
