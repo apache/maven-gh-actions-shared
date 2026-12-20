@@ -84,11 +84,18 @@ jobs:
       # so release-drafter would mix their changes into the next version release notes.
       # A project ATR does not know (404) has nothing pending. If ATR cannot be asked, skip this
       # run's drafter update: the next run rebuilds the whole draft, so nothing is lost.
+      # A manual run updates the release notes anyway, ATR is not asked then.
       - id: atr
         if: steps.version.outputs.version != '' && github.repository_owner == 'apache'
         env:
           ATR_PROJECT_KEY: ${{ github.event.repository.name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::notice::Manual run - ATR is not checked, release notes will be updated"
+            exit 0
+          fi
+
           RELEASES="$RUNNER_TEMP/atr-releases.json"
           HTTP_CODE=$(curl --silent --show-error --max-time 30 --output "$RELEASES" --write-out '%{http_code}' \
               "https://releases.apache.org/api/project/releases/${ATR_PROJECT_KEY}?limit=10") || HTTP_CODE=000
