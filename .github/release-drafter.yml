@@ -101,7 +101,7 @@ categories:
 
 # Dependabot bumps the same dependency several times between releases, most
 # often the parent POM and the test libraries. Group each dependency into one
-# entry with the full version range; $NUMBERS lists every pull request of it.
+# entry with the full version range; $PR_NUMBERS lists every pull request of it.
 # group_in keeps a bump in one module apart from the same bump in another.
 
 group-changes:
@@ -114,7 +114,9 @@ group-changes:
   - pattern: '/^build\(deps\): bump (?<group>.+?) from (?<from>\S+) to (?<to>\S+)(?<group_in> in \S+)?$/'
     title-template: 'build(deps): bump $GROUP from $FIRST_FROM to $LAST_TO$GROUP_IN'
 
-change-template: '- $TITLE ($NUMBERS) @$AUTHOR'
+# Release Drafter 8 rejects the unprefixed variables of change-template. Older versions ignore
+# pr-template and fall back to their default change-template, so this file works with them too.
+pr-template: '- $CHANGE_TITLE ($PR_NUMBERS) @$CHANGE_AUTHOR'
 
 template: |
   <!-- Optional: add a release summary here -->
