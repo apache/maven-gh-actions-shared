@@ -308,17 +308,31 @@ Each branch has its own configuration file in `.github/release-drafter.yml`.
 
 ## First release from a new branch
 
-We need to add to `.github/release-drafter.yml` in branch:
+Only releases targeting the same branch are considered as the previous one.
+On a new branch there is none yet, so the release notes can be empty or contain far too many changes.
+
+Set the tag from which changes should be listed in `.github/workflows/release-drafter.yml` in the branch:
 
 ```yml
-filter-by-commitish: false
+jobs:
+  update_release_draft:
+    uses: apache/maven-gh-actions-shared/.github/workflows/release-drafter.yml@v5
+    with:
+      # remove after the first release from this branch
+      last-release-tag: <project-tag-prefix>-3.7.0
 ```
 
-When a previous release is not correctly discovered, we can try to filter by version range:
+Use the latest release tag in the history of the branch. Remove it after the first release from the branch,
+otherwise the next release notes will still start from this tag.
 
-```yml
-filter-by-range: '>=3.0.0 <4.0.0'
-```
+## Releases pending in ATR
+
+For repositories in the `apache` organization, release notes are not updated while a release is voted on
+or waiting for announcement in [ATR](https://releases.apache.org), or when ATR can't be reached.
+Projects not known to ATR are not affected.
+
+To update release notes anyway, e.g. after one of several votes is canceled,
+run the `Release Drafter` workflow manually on the proper branch.
 
 ## Milestones
 
