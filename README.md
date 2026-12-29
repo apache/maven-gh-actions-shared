@@ -611,3 +611,5 @@ The cron time definition can be randomly changed to avoid executing at the same 
 
 - [Workflow syntax](https://docs.github.com/en/actions/learn-github-actions/workflow-syntax-for-github-actions)
 - [Reusing workflows](https://docs.github.com/en/actions/learn-github-actions/reusing-workflows)
+
+See [AGENTS.md](AGENTS.md) for project-specific regression checks.
