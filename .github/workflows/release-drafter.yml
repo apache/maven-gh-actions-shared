@@ -36,6 +36,11 @@ on:
         required: false
         type: string
         default: ''
+      maven4-version:
+        description: The Maven 4 version which reads the project version from a POM with model version 4.1.0 or later
+        required: false
+        type: string
+        default: '4.0.0-rc-7'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -61,6 +66,10 @@ jobs:
         run: |
           if [ -f pom.xml ]; then
             echo "status=true" >> $GITHUB_OUTPUT
+            # Maven 3, the version on the runner, reads only model version 4.0.0
+            if grep -q 'maven.apache.org/POM/4\.[1-9]' pom.xml; then
+              echo "maven4=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
           cat $GITHUB_OUTPUT
 
@@ -71,6 +80,20 @@ jobs:
           distribution: 'zulu'
           # no cache: 'maven' here - this job only runs help:evaluate, and its save would take the
           # setup-java-Linux-x64-maven-<pom hash> key before Verify's Linux jobs, which then restore it and never save
+
+      - name: Set up Maven 4
+        if: steps.has-pom.outputs.maven4 == 'true'
+        env:
+          MAVEN_VERSION: ${{ inputs.maven4-version }}
+        run: |
+          url="https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$MAVEN_VERSION/apache-maven-$MAVEN_VERSION-bin.tar.gz"
+          archive="$RUNNER_TEMP/apache-maven-$MAVEN_VERSION-bin.tar.gz"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$archive" "$url"
+          expected="$(curl --fail --silent --show-error --location --retry 5 --retry-all-errors "$url.sha512" | cut -d ' ' -f 1)"
+          actual="$(openssl dgst -sha512 -r "$archive" | cut -d ' ' -f 1)"
+          [ "$expected" = "$actual" ] || { echo "::error::sha512 mismatch for $url"; exit 1; }
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-$MAVEN_VERSION/bin" >> "$GITHUB_PATH"
 
       - id: version
         if: steps.has-pom.outputs.status == 'true'
