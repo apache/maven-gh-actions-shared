@@ -118,8 +118,19 @@ group-changes:
 # pr-template and fall back to their default change-template, so this file works with them too.
 pr-template: '- $CHANGE_TITLE ($PR_NUMBERS) @$CHANGE_AUTHOR'
 
+# Keep a hand-written summary when the draft is regenerated. Release Drafter wraps its own text in two
+# comments and replaces only what is between them, so write the summary above the first one:
+#
+#   Hand-written summary, kept on every run.
+#   <!-- release-drafter:start -->
+#   Generated list of changes, replaced on every run.
+#   <!-- release-drafter:end -->
+#
+# Needs Release Drafter 8.1; older versions ignore the setting and overwrite the whole draft.
+preserve-manual-content: true
+
 template: |
-  <!-- Optional: add a release summary here -->
+  <!-- Write the release summary above the "release-drafter:start" line. Everything from that line to "release-drafter:end" is replaced on every run. -->
   $CHANGES
   
 replacers:
